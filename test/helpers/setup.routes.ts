@@ -5,8 +5,8 @@ import type {
   InjectOptions,
   LightMyRequestResponse
 } from 'fastify';
-import { LOGIN_ENDPOINT } from './endpoints.js';
-import { buildTest } from './setup.js';
+import { LOGIN_ENDPOINT } from './routes.js';
+import { buildTest } from '../setup.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
