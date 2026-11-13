@@ -1,5 +1,5 @@
 import fp from 'fastify-plugin';
-import { FastifyPluginAsync } from 'fastify';
+import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { relations } from 'noted/database/relations.js';
@@ -7,6 +7,18 @@ import { relations } from 'noted/database/relations.js';
 declare module 'fastify' {
   export interface FastifyInstance {
     db: ReturnType<typeof drizzle>;
+  }
+}
+
+function validateDatabaseEnv(fastify: FastifyInstance, env: string) {
+  if (fastify.config.NODE_ENV === env) {
+    if (fastify.config.POSTGRES_DATABASE !== `noted-${env}`) {
+      throw new Error('Tests must use the noted_test database.');
+    }
+
+    if (fastify.config.POSTGRES_USER !== `noted-${env}`) {
+      throw new Error('Tests must use the dedicated test database user.');
+    }
   }
 }
 
@@ -18,6 +30,8 @@ const drizzlePlugin: FastifyPluginAsync = async (fastify) => {
     password: fastify.config.POSTGRES_PASSWORD,
     database: fastify.config.POSTGRES_DATABASE
   });
+
+  validateDatabaseEnv(fastify, fastify.config.NODE_ENV);
 
   const db = drizzle({
     client,

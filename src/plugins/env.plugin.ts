@@ -4,6 +4,7 @@ import env from '@fastify/env';
 declare module 'fastify' {
   export interface FastifyInstance {
     config: {
+      NODE_ENV: string;
       FASTIFY_HOST: string;
       FASTIFY_PORT: number;
       POSTGRES_HOST: string;
@@ -23,6 +24,7 @@ declare module 'fastify' {
 const schema = {
   type: 'object',
   required: [
+    'NODE_ENV',
     'POSTGRES_HOST',
     'POSTGRES_PORT',
     'POSTGRES_USER',
@@ -33,6 +35,10 @@ const schema = {
     'COOKIE_SECURED'
   ],
   properties: {
+    NODE_ENV: {
+      type: 'string',
+      default: 'dev'
+    },
     // Database
     POSTGRES_HOST: {
       type: 'string',
