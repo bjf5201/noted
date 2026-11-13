@@ -4,7 +4,7 @@ info:
     email: "contact@bethanyfannin.com"
   title: Noted API
   version: 1.0.0
-  description: API for Noted. All paths are relative to the `/api/v1` prefix. Successful JSON responses use a `data` and `meta` envelope. Error responses use an `error` and `meta` envelope. Image uploads use `multipart/form-data`; other request bodies use JSON.
+  description: API for Noted. All paths are relative to the `/api/v1` prefix. Successful JSON responses use a `data` and `meta` envelope. Error responses use an `error` and `meta` envelope. Image uploads use `multipart/form-data`; other request bodies use JSON. Users register for the BASIC role and authenticate with JWT Bearer access tokens. Login and refresh also set a rotating, server-revocable refresh token in an HttpOnly cookie; only a hash is stored server-side. Logout revokes the current refresh token. BASIC users can access only their own notes, embedded tags, profiles, and accounts. Only ADMIN users can list users or retrieve a user or another user's profile. ADMIN assignment is managed outside the public API. Cross-user note access and social features are deferred.
 
 servers:
   - url: /api/v1
@@ -14,15 +14,11 @@ tags:
   - name: Account
   - name: Users
   - name: Profiles
-  - name: Preferences
   - name: Notes
-  - name: Follows
-  - name: Likes
-  - name: Saves
   - name: Documentation
 
 security:
-  - SessionCookie: []
+  - BearerAuth: []
 
 paths:
   /:
@@ -31,6 +27,7 @@ paths:
       summary: API welcome message
       description: API welcome message and instructions for new, authenticated consumers
       operationId: welcome
+      security: []
       responses:
         "200":
           description: API welcome message served successfully
@@ -60,7 +57,7 @@ paths:
     post:
       tags: [Authentication]
       summary: Register user
-      description: Register a user account
+      description: Register a user account. New accounts are assigned the BASIC role and must log in before making authenticated requests.
       operationId: register
       security: []
       requestBody:
@@ -82,12 +79,12 @@ paths:
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalServerError"
-  /auth/session:
+  /auth/login:
     post:
       tags: [Authentication]
-      summary: Login user & create session
-      description: Log in and establish an authenticated session
-      operationId: createSession
+      summary: Log in and issue a JWT
+      description: Verify credentials and return a short-lived signed JWT access token. Send it as a Bearer token on protected requests. Also sets an opaque, server-revocable refresh token in an HttpOnly, Secure cookie with an appropriate SameSite policy. Only a hash of the refresh token is stored server-side.
+      operationId: login
       security: []
       requestBody:
         required: true
@@ -97,30 +94,62 @@ paths:
               $ref: "#/components/schemas/Requests/LoginRequest"
       responses:
         "200":
-          description: Session established
+          description: JWT access token issued and refresh token cookie set
           headers:
             Set-Cookie:
-              description: Session cookie set by the server.
+              description: HttpOnly, Secure refresh token cookie with an appropriate SameSite policy. The cookie is rotated by POST /auth/refresh.
               schema:
                 type: string
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Envelopes/UserEnvelope"
+                $ref: "#/components/schemas/Envelopes/LoginEnvelope"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
-    delete:
+  /auth/refresh:
+    post:
       tags: [Authentication]
-      summary: Log out; delete session
-      description: Log out and invalidate the current session
-      operationId: deleteSession
+      summary: Refresh access token
+      description: Validate and rotate the refresh-token cookie, then return a new access token. Reuse of a rotated or revoked refresh token is rejected and revokes its token family. Configure SameSite and CSRF protections for the deployed client/API origins.
+      operationId: refreshAccessToken
+      security:
+        - RefreshTokenCookie: []
+      responses:
+        "200":
+          description: New JWT access token issued and refresh token cookie rotated
+          headers:
+            Set-Cookie:
+              description: Newly rotated HttpOnly, Secure refresh token cookie with an appropriate SameSite policy.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelopes/LoginEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Log out current device
+      description: Revoke the refresh token in the cookie and clear the cookie. This revokes refresh capability for the current device; an already-issued access token remains valid until it expires.
+      operationId: logout
+      security:
+        - RefreshTokenCookie: []
       responses:
         "204":
-          description: Session invalidated; response has no body
+          description: Refresh token revoked; cookie cleared; response has no body
+          headers:
+            Set-Cookie:
+              description: Expired refresh token cookie (for example, Max-Age=0).
+              schema:
+                type: string
         "401":
           $ref: "#/components/responses/Unauthorized"
         "500":
@@ -129,7 +158,7 @@ paths:
     get:
       tags: [Account]
       summary: Get current user account
-      description: Get the authenticated user's account details
+      description: Get the authenticated BASIC user's own account details
       operationId: getAccount
       responses:
         "200":
@@ -140,12 +169,14 @@ paths:
                 $ref: "#/components/schemas/Envelopes/UserEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
     patch:
       tags: [Account]
       summary: Update account details
-      description: Update specific account details for the authenticated user
+      description: Update the authenticated BASIC user's own account details
       operationId: updateAccount
       requestBody:
         required: true
@@ -164,29 +195,48 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [Account]
+      summary: Delete current user account
+      description: Delete the authenticated BASIC user's own account.
+      operationId: deleteAccount
+      responses:
+        "204":
+          description: Account deleted; response has no body
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /users:
     get:
       tags: [Users]
-      description: List all public users as an array; showing a summary for each user including their user id, username, and profile image.
-      summary: List users
+      description: List all users. ADMIN role required.
+      summary: List users (ADMIN only)
       operationId: listUsers
-      security: []
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Public users; an empty collection is returned when none exist
+          description: Users; an empty collection is returned when none exist
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelopes/UserSummaryListEnvelope"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /users/{userId}:
@@ -194,9 +244,8 @@ paths:
       - $ref: "#/components/parameters/UserId"
     get:
       tags: [Users]
-      description: Get basic information about a user by their user ID
-      summary: Get user by ID
-      security: []
+      description: Get basic information about a user by their user ID. ADMIN role required.
+      summary: Get user by ID (ADMIN only)
       operationId: getUser
       responses:
         "200":
@@ -209,6 +258,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -218,19 +269,20 @@ paths:
       - $ref: "#/components/parameters/UserId"
     get:
       tags: [Profiles]
-      summary: Get a user's public profile
-      security: []
-      description: Get a user's public profile information (name, bio, summary, keywords, profileImage, profile creation date and date of last profile update) using their user id
-      operationId: getPublicProfile
+      summary: Get a user's profile (ADMIN only)
+      description: Get a user's profile information using their user ID. ADMIN role required; BASIC users cannot view other users' profiles.
+      operationId: getUserProfile
       responses:
         "200":
-          description: Public profile
+          description: User profile
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Envelopes/ProfileWithUserEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -239,7 +291,7 @@ paths:
     get:
       tags: [Profiles]
       summary: Get the authenticated user's profile
-      description: Get the public profile of the currently authenticated user
+      description: Get the authenticated BASIC user's own profile
       operationId: getOwnProfile
       responses:
         "200":
@@ -250,6 +302,8 @@ paths:
                 $ref: "#/components/schemas/Envelopes/ProfileWithUserEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -280,6 +334,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
         "500":
@@ -309,58 +365,33 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalServerError"
-  /users/preferences:
-    get:
-      tags: [Preferences]
-      summary: Get the authenticated user's preferences
-      description: Get the preferences for the currently authenticated user.
-      operationId: getPreferences
+    delete:
+      tags: [Profiles]
+      summary: Delete the authenticated user's profile
+      description: Delete the authenticated BASIC user's own profile.
+      operationId: deleteOwnProfile
       responses:
-        "200":
-          description: Account preferences
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelopes/PreferencesEnvelope"
+        "204":
+          description: Profile deleted; response has no body
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-    patch:
-      tags: [Preferences]
-      summary: Update the authenticated user's preferences
-      description: Update the currently authenticated user's preferences
-      operationId: updatePreferences
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Requests/UpdatePreferencesRequest"
-      responses:
-        "200":
-          description: Preferences updated
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelopes/PreferencesEnvelope"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "409":
-          $ref: "#/components/responses/Conflict"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /notes:
     post:
       tags: [Notes]
       summary: Create a note
-      description: Create a new note; only required fields are title and content
+      description: Create a note for the authenticated BASIC user; only title and content are required. Tags are managed as part of the note.
       operationId: createNote
       requestBody:
         required: true
@@ -382,6 +413,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
         "500":
@@ -389,7 +422,7 @@ paths:
     get:
       tags: [Notes]
       summary: List the authenticated user's notes
-      description: Returns note summaries, newest first. An empty collection is returned when the user has no notes.
+      description: Returns only the authenticated BASIC user's note summaries, newest first. An empty collection is returned when the user has no notes.
       operationId: listOwnNotes
       parameters:
         - $ref: "#/components/parameters/Page"
@@ -403,37 +436,8 @@ paths:
                 $ref: "#/components/schemas/Envelopes/NoteSummaryListEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-  /notes/explore:
-    get:
-      tags: [Notes]
-      summary: List public notes from other users
-      description: Explore feed with optional pagination, tag, and author filters.
-      operationId: exploreNotes
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/Limit"
-        - name: tag
-          in: query
-          description: Filter notes by tag.
-          schema:
-            type: string
-        - name: authorId
-          in: query
-          description: Filter notes by author.
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        "200":
-          description: Public notes for the Explore feed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelopes/NoteSummaryListEnvelope"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalServerError"
   /notes/{noteId}:
@@ -442,11 +446,8 @@ paths:
     get:
       tags: [Notes]
       summary: Get a note, including its Markdown content
-      description: Public notes can be read without authentication. A private note can only be read by its owner. Return 404 for a private note when the requester is not its owner so its existence is not disclosed.
+      description: Only the authenticated BASIC owner can read a note. Return 404 when the note does not exist or is not owned by the requester.
       operationId: getNote
-      security:
-        - SessionCookie: []
-        - {}
       responses:
         "200":
           description: Note details
@@ -458,6 +459,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -465,7 +468,7 @@ paths:
     patch:
       tags: [Notes]
       summary: Update a note owned by the authenticated user
-      description: Only supplied fields are changed. `headerImage` is an uploaded image file. Use `removeHeaderImage` to remove the existing header image. Do not upload `headerImage` and set `removeHeaderImage` to true in the same request.
+      description: Only supplied fields are changed on a note owned by the authenticated BASIC user. `headerImage` is an uploaded image file. Use `removeHeaderImage` to remove the existing header image. Do not upload `headerImage` and set `removeHeaderImage` to true in the same request.
       operationId: updateNote
       requestBody:
         required: true
@@ -487,6 +490,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
@@ -494,179 +499,31 @@ paths:
     delete:
       tags: [Notes]
       summary: Delete a note owned by the authenticated user
-      description: Delete a note owned by the authenticated user that matches the id in the URL parameter
+      description: Delete a note owned by the authenticated BASIC user that matches the ID in the URL parameter
       operationId: deleteNote
       responses:
         "204":
           description: Note deleted; response has no body
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-  /users/{userId}/follow:
-    parameters:
-      - $ref: "#/components/parameters/UserId"
-    put:
-      tags: [Follows]
-      summary: Follow a user
-      description: Allows the currently authenticated user to follow another user with a user id which matches the URL parameter
-      operationId: followUser
-      responses:
-        "204":
-          description: User followed; response has no body
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-    delete:
-      tags: [Follows]
-      summary: Unfollow a user
-      description: Removes a user whose user id matches the id given in the URL parameter from the currently authenticated user's "Following" list
-      operationId: unfollowUser
-      responses:
-        "204":
-          description: User unfollowed; response has no body
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-  /users/following:
-    get:
-      tags: [Follows]
-      summary: List users followed by the authenticated user
-      description: List all users followed by the authenticated user
-      operationId: listFollowing
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/Limit"
-      responses:
-        "200":
-          description: Following list
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelopes/UserSummaryListEnvelope"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-  /users/followers:
-    get:
-      tags: [Follows]
-      summary: List the authenticated user's followers
-      description: List the authenticated user's followers; provides a summary of each user who follows the authenticated user (including their user id, username, and profile image)
-      operationId: listFollowers
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/Limit"
-      responses:
-        "200":
-          description: Followers list
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelopes/UserSummaryListEnvelope"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-  /notes/{noteId}/like:
-    parameters:
-      - $ref: "#/components/parameters/NoteId"
-    put:
-      tags: [Likes]
-      summary: Like a note
-      description: A user may like a public note written by another user or by themselves.
-      operationId: likeNote
-      responses:
-        "204":
-          description: Note liked; response has no body
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-    delete:
-      tags: [Likes]
-      summary: Remove a like from a note
-      description: Removes a like from the authenticated user from the note whose id matches the note id given in the URL parameter
-      operationId: unlikeNote
-      responses:
-        "204":
-          description: Like removed; response has no body
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-  /notes/saved:
-    get:
-      tags: [Saves]
-      summary: List saved notes
-      description: List a summary (title, author, tags, header image, creation date and last updated date) of each note the authenticated user has saved
-      operationId: listSavedNotes
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - $ref: "#/components/parameters/Limit"
-      responses:
-        "200":
-          description: Saved notes
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Envelopes/NoteSummaryListEnvelope"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-  /notes/{noteId}/save:
-    parameters:
-      - $ref: "#/components/parameters/NoteId"
-    put:
-      tags: [Saves]
-      summary: Save a note
-      description: A user may save their own note or a note written by another user.
-      operationId: saveNote
-      responses:
-        "204":
-          description: Note saved; response has no body
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalServerError"
-    delete:
-      tags: [Saves]
-      summary: Remove a saved note
-      description: Removes the note whose id matches the note id given in the URL parameter from the authenticated user's list of saved notes
-      operationId: unsaveNote
-      responses:
-        "204":
-          description: Note removed from saved notes; response has no body
-        "401":
-          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalServerError"
 components:
   securitySchemes:
-    SessionCookie:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "Send the signed access token returned by POST /auth/login as Authorization: Bearer <accessToken>."
+    RefreshTokenCookie:
       type: apiKey
       in: cookie
-      name: session
-      description: Authenticated requests use the session cookie. Replace `session` with the configured cookie name if the server uses a different name.
+      name: refreshToken
+      description: HttpOnly refresh token set by POST /auth/login and rotated by POST /auth/refresh.
   parameters:
     UserId:
       name: userId
@@ -709,7 +566,13 @@ components:
           schema:
             $ref: "#/components/schemas/Envelopes/ErrorEnvelope"
     Unauthorized:
-      description: Authentication is missing or invalid
+      description: Access token or refresh token is missing, invalid, expired, or revoked
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelopes/ErrorEnvelope"
+    Forbidden:
+      description: The authenticated user's role is not permitted to access this resource
       content:
         application/json:
           schema:
@@ -748,6 +611,9 @@ components:
       Email:
         type: string
         format: email
+      Role:
+        type: string
+        enum: [BASIC, ADMIN]
       NoteTitle:
         type: string
         maxLength: 100
@@ -758,9 +624,6 @@ components:
         type: array
         items:
           type: string
-      Visibility:
-        type: string
-        enum: [public, private]
       Summary:
         type: string
       Bio:
@@ -797,6 +660,7 @@ components:
           - id
           - username
           - email
+          - role
           - createdAt
           - updatedAt
         properties:
@@ -806,6 +670,8 @@ components:
             $ref: "#/components/schemas/Core/Username"
           email:
             $ref: "#/components/schemas/Core/Email"
+          role:
+            $ref: "#/components/schemas/Core/Role"
           profileImageUri:
             $ref: "#/components/schemas/Core/ImageUri"
           createdAt:
@@ -851,20 +717,6 @@ components:
         updatedAt:
           $ref: "#/components/schemas/Core/DateTime"
       additionalProperties: false
-    Preferences:
-      type: object
-      required:
-        - visibility
-        - createdAt
-        - updatedAt
-      properties:
-        visibility:
-          $ref: "#/components/schemas/Core/Visibility"
-        createdAt:
-          $ref: "#/components/schemas/Core/DateTime"
-        updatedAt:
-          $ref: "#/components/schemas/Core/DateTime"
-      additionalProperties: false
     Notes:
       Author:
         type: object
@@ -887,7 +739,6 @@ components:
           - content
           - author
           - tags
-          - visibility
           - createdAt
           - updatedAt
         properties:
@@ -903,8 +754,6 @@ components:
             $ref: "#/components/schemas/Core/ImageUri"
           tags:
             $ref: "#/components/schemas/Core/Tags"
-          visibility:
-            $ref: "#/components/schemas/Core/Visibility"
           createdAt:
             $ref: "#/components/schemas/Core/DateTime"
           updatedAt:
@@ -958,11 +807,11 @@ components:
       LoginRequest:
         type: object
         required:
-          - username
+          - email
           - password
         properties:
-          username:
-            $ref: "#/components/schemas/Core/Username"
+          email:
+            $ref: "#/components/schemas/Core/Email"
           password:
             $ref: "#/components/schemas/Core/Password"
         additionalProperties: false
@@ -1018,14 +867,6 @@ components:
           resetProfileImage:
             type: boolean
         additionalProperties: false
-      UpdatePreferencesRequest:
-        type: object
-        required:
-          - visibility
-        properties:
-          visibility:
-            $ref: "#/components/schemas/Core/Visibility"
-        additionalProperties: false
       CreateNoteRequest:
         type: object
         required:
@@ -1041,8 +882,6 @@ components:
             format: binary
           tags:
             $ref: "#/components/schemas/Core/Tags"
-          visibility:
-            $ref: "#/components/schemas/Core/Visibility"
         additionalProperties: false
       UpdateNoteRequest:
         type: object
@@ -1059,8 +898,6 @@ components:
             type: boolean
           tags:
             $ref: "#/components/schemas/Core/Tags"
-          visibility:
-            $ref: "#/components/schemas/Core/Visibility"
         additionalProperties: false
     Envelopes:
       Meta:
@@ -1140,6 +977,38 @@ components:
           meta:
             $ref: "#/components/schemas/Envelopes/Meta"
         additionalProperties: false
+      LoginData:
+        type: object
+        required:
+          - accessToken
+          - tokenType
+          - expiresIn
+          - user
+        properties:
+          accessToken:
+            type: string
+            description: Signed JWT access token; its claims identify the user and role.
+          tokenType:
+            type: string
+            enum: [Bearer]
+          expiresIn:
+            type: integer
+            minimum: 1
+            description: Token lifetime in seconds.
+          user:
+            $ref: "#/components/schemas/Users/User"
+        additionalProperties: false
+      LoginEnvelope:
+        type: object
+        required:
+          - data
+          - meta
+        properties:
+          data:
+            $ref: "#/components/schemas/Envelopes/LoginData"
+          meta:
+            $ref: "#/components/schemas/Envelopes/Meta"
+        additionalProperties: false
       UserSummaryEnvelope:
         type: object
         required:
@@ -1147,7 +1016,16 @@ components:
           - meta
         properties:
           data:
-            $ref: "#/components/schemas/Users/UserSummary"
+            type: object
+            required:
+              - user
+            properties:
+              user:
+                $ref: "#/components/schemas/Users/UserSummary"
+            additionalProperties: false
+          meta:
+            $ref: "#/components/schemas/Envelopes/Meta"
+        additionalProperties: false
       UserSummaryListData:
         type: object
         required:
@@ -1213,38 +1091,6 @@ components:
         properties:
           data:
             $ref: "#/components/schemas/Envelopes/ProfileWithUserData"
-          meta:
-            $ref: "#/components/schemas/Envelopes/Meta"
-        additionalProperties: false
-      PreferencesData:
-        type: object
-        required:
-          - user
-          - preferences
-        properties:
-          user:
-            type: object
-            required:
-              - id
-              - username
-            properties:
-              id:
-                type: integer
-                minimum: 1
-              username:
-                type: string
-            additionalProperties: false
-          preferences:
-            $ref: "#/components/schemas/Preferences"
-        additionalProperties: false
-      PreferencesEnvelope:
-        type: object
-        required:
-          - data
-          - meta
-        properties:
-          data:
-            $ref: "#/components/schemas/Envelopes/PreferencesData"
           meta:
             $ref: "#/components/schemas/Envelopes/Meta"
         additionalProperties: false
