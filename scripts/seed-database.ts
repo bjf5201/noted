@@ -12,6 +12,19 @@ if (Number(process.env.CAN_SEED_DATABASE) !== 1) {
   );
 }
 
+const table_names = [
+  'follows',
+  'likes',
+  'notes',
+  'notes_tags',
+  'roles',
+  'saves',
+  'sessions',
+  'tags',
+  'users',
+  'users_roles'
+];
+
 async function seed() {
   const client = new Pool({
     host: process.env.POSTGRES_HOST,
@@ -42,11 +55,9 @@ async function truncateTables(db: ReturnType<typeof drizzle>) {
     await db.execute(sql`SET session_replication_role = 'replica'`);
 
     // Truncate all tables
-    await db.execute(
-      sql`TRUNCATE TABLE ${sql.identifier('users_roles')} CASCADE`
-    );
-    await db.execute(sql`TRUNCATE TABLE ${sql.identifier('users')} CASCADE`);
-    await db.execute(sql`TRUNCATE TABLE ${sql.identifier('roles')} CASCADE`);
+    for (const table in table_names) {
+      await db.execute(sql`TRUNCATE TABLE ${sql.identifier(table)} CASCADE`);
+    }
 
     // Re-enable foreign key checks
     await db.execute(sql`SET session_replication_role = 'origin'`);
