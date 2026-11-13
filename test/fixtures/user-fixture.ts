@@ -1,5 +1,5 @@
 import { TestContext } from 'node:test';
-import { buildEndpointTest } from 'noted/#/helpers/setup.endpoints.js';
+import { buildEndpointTest } from '../helpers/setup.routes.js';
 import {
   createUser as createTestUser,
   deleteUserByEmail

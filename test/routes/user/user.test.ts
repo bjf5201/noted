@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { eq } from 'drizzle-orm';
-import { AUTH_ENDPOINT, USERS_ENDPOINT } from 'noted/#/helpers/endpoints.js';
+import { AUTH_ENDPOINT, USERS_ENDPOINT } from '../../helpers/routes.js';
 import { users } from 'noted/database/schema.js';
 import {
   deleteUserByEmail,

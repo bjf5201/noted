@@ -3,8 +3,8 @@ import assert from 'node:assert';
 import {
   buildEndpointTest,
   expectValidationError
-} from 'noted/#/helpers/setup.endpoints.js';
-import { LOGIN_ENDPOINT, protectedRoutes } from 'noted/#/helpers/endpoints.js';
+} from '../../helpers/setup.routes.js';
+import { LOGIN_ENDPOINT, protectedRoutes } from '../../helpers/routes.js';
 
 describe.skip('Auth API (/api/v1/auth)', () => {
   describe('POST /api/v1/auth/login (User login)', () => {

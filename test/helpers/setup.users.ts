@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { users } from 'noted/database/schema.js';
-import { USERS_ENDPOINT } from './endpoints.js';
-import './setup.endpoints.js';
+import { USERS_ENDPOINT } from './routes.js';
+import './setup.routes.js';
 
 export async function createUser(
   app: FastifyInstance,

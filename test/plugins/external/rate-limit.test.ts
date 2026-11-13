@@ -1,5 +1,5 @@
 import { describe, it } from 'node:test';
-import { buildTest as build } from 'noted/#/helpers/setup.js';
+import { buildTest as build } from '../../setup.js';
 import assert from 'node:assert';
 
 describe.skip('Rate-limit plugin', () => {

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { API_BASE_URL } from 'noted/#/helpers/endpoints.js';
-import { buildEndpointTest } from 'noted/#/helpers/setup.endpoints.js';
+import { API_BASE_URL } from '../helpers/routes.js';
+import { buildEndpointTest } from '../helpers/setup.routes.js';
 
 describe.skip('API root (GET /api/v1)', () => {
   it('returns an error message when user is not logged in', async (t) => {

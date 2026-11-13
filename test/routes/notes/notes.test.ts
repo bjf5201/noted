@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { buildTest as build } from 'noted/#/helpers/setup.js';
+import { buildTest as build } from '../../setup.js';
 import { buildNotesTest } from 'noted/#/fixtures/note-fixture.js';
 // import { notes } from 'noted/database/schema.js';
-import { NOTES_ENDPOINT } from 'noted/#/helpers/endpoints.js';
+import { NOTES_ENDPOINT } from '../../helpers/routes.js';
 
 describe.skip('Noted API', () => {
   describe('GET /api/v1/notes', () => {
