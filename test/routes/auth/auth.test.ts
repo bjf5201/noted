@@ -111,7 +111,7 @@ describe.skip('Auth API (/api/v1/auth)', () => {
       for (const route of protectedRoutes) {
         const reply = await app.inject(route);
 
-        assert.strictEqual(reply.statusCode, 404);
+        assert.strictEqual(reply.statusCode, 401);
         assert.deepStrictEqual(JSON.parse(reply.payload), {
           statusCode: 404,
           error: 'Not Found',
