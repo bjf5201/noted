@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { sql } from 'drizzle-orm';
-import { seedUsers } from './seed-users.js';
+import { fakeUsers, tableNames } from './seed-data.js';
 import { roles, users, usersRoles } from 'noted/database/schema.js';
 import { relations } from 'noted/database/relations.js';
 import { scryptHash } from '../src/plugins/password.plugin.js';
@@ -12,18 +12,7 @@ if (Number(process.env.CAN_SEED_DATABASE) !== 1) {
   );
 }
 
-const table_names = [
-  'follows',
-  'likes',
-  'notes',
-  'notes_tags',
-  'roles',
-  'saves',
-  'sessions',
-  'tags',
-  'users',
-  'users_roles'
-];
+const table_names = [...tableNames];
 
 async function seed() {
   const client = new Pool({
@@ -55,7 +44,7 @@ async function truncateTables(db: ReturnType<typeof drizzle>) {
     await db.execute(sql`SET session_replication_role = 'replica'`);
 
     // Truncate all tables
-    for (const table in table_names) {
+    for (const table of table_names) {
       await db.execute(sql`TRUNCATE TABLE ${sql.identifier(table)} CASCADE`);
     }
 
@@ -76,13 +65,13 @@ async function seedDatabase(db: ReturnType<typeof drizzle>) {
   // E.g. an admin should have all the roles, etc
   const rolesAccumulator: number[] = [];
 
-  for (const seedUser of Object.values(seedUsers)) {
+  for (const fakeUser of Object.values(fakeUsers)) {
     // Insert user
     const [insertedUser] = await db
       .insert(users)
       .values({
-        username: seedUser.username,
-        email: seedUser.email,
+        username: fakeUser.username,
+        email: fakeUser.email,
         passwordHash: hash
       })
       .returning({ id: users.id });
@@ -92,7 +81,7 @@ async function seedDatabase(db: ReturnType<typeof drizzle>) {
     // Insert role
     const [insertedRole] = await db
       .insert(roles)
-      .values({ name: seedUser.username })
+      .values({ name: fakeUser.username })
       .returning({ id: roles.id });
 
     const newRoleId = insertedRole.id;

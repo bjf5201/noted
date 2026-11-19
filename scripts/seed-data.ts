@@ -1,6 +1,18 @@
 const seededPassword = 'Password123$';
 
-export const seedUsers = {
+export const tableNames = [
+  'notes_tags',
+  'notes',
+  'profiles',
+  'preferences',
+  'roles',
+  'sessions',
+  'tags',
+  'users_roles',
+  'users'
+];
+
+export const fakeUsers = {
   basic: {
     username: 'basic',
     email: 'basic@example.com',
