@@ -1,14 +1,19 @@
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { sql } from 'drizzle-orm';
 import { Client, Pool } from 'pg';
 import path from 'node:path';
 import { relations } from 'noted/database/relations.js';
+import { fakeUsers, tableNames } from '../../scripts/seed-data.js';
+import { scryptHash } from 'noted/plugins/password.plugin.js';
+import { roles, users, usersRoles } from 'noted/database/schema.js';
 
 async function main() {
   const config = getDatbaseConfig();
 
   await ensureDatabaseExists(config);
   await runMigrations(config);
+  await seedTestDatabase(config);
 }
 
 main().catch((error: unknown) => {
@@ -117,4 +122,88 @@ async function createDatabase(client: Client, database: string): Promise<void> {
   const escabedDatabaseName = database.replaceAll('"', '""');
   await client.query(`CREATE DATABASE "${escabedDatabaseName}"`);
   console.log(`Created test database "${database}".`);
+}
+
+async function seedTestDatabase(config: ReturnType<typeof getDatbaseConfig>) {
+  if (Number(process.env.CAN_SEED_DATABASE) !== 1) {
+    throw new Error(
+      "Can't seed the test database. Set `CAN_SEED_DATABASE=1` to allow this operation."
+    );
+  }
+
+  const client = new Pool(config);
+
+  try {
+    const db = drizzle({ client, relations });
+    const passwordHash = await scryptHash('Password123$');
+
+    truncateTables(db);
+
+    await db.transaction(async (tx) => {
+      const roleIds: number[] = [];
+
+      for (const fakeUser of Object.values(fakeUsers)) {
+        const [createdUser] = await tx
+          .insert(users)
+          .values({
+            username: fakeUser.username,
+            email: fakeUser.email,
+            passwordHash
+          })
+          .returning({ id: users.id });
+
+        const [createdRole] = await tx
+          .insert(roles)
+          .values({ name: fakeUser.username })
+          .returning({ id: roles.id });
+
+        roleIds.push(createdRole.id);
+
+        for (const roleId of roleIds) {
+          await tx.insert(usersRoles).values({
+            userId: createdUser.id,
+            roleId
+          });
+        }
+      }
+    });
+
+    console.log(`Seeded test database "${config.database}".`);
+  } catch (error) {
+    if (error instanceof Error) {
+      console.error(error.message);
+    } else {
+      console.error(
+        `An unexpected error occurred while seeding test database: ${error}`
+      );
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+async function truncateTables(db: ReturnType<typeof drizzle>) {
+  try {
+    // disable foreign key checks
+    await db.execute(sql.raw(`SET session_replication_role = 'replica'`));
+
+    // truncate all tables
+    for (const table of tableNames) {
+      await db.execute(
+        sql.raw(
+          `TRUNCATE TABLE ${sql.identifier(table)} RESTART IDENTITY CASCADE`
+        )
+      );
+    }
+
+    // Re-enable foreign key checks
+    await db.execute(sql.raw(`SET session_replaction_role = 'origin'`));
+    console.log('All tables have been truncated successfully.');
+  } catch (error) {
+    if (error instanceof Error) {
+      console.error(error.message);
+    } else {
+      console.error('Error truncating tables:', error);
+    }
+  }
 }
