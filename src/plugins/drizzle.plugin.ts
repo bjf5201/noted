@@ -12,11 +12,11 @@ declare module 'fastify' {
 
 function validateDatabaseEnv(fastify: FastifyInstance, env: string) {
   if (fastify.config.NODE_ENV === env) {
-    if (fastify.config.POSTGRES_DATABASE !== `noted-${env}`) {
+    if (fastify.config.POSTGRES_DATABASE !== `noted_${env}`) {
       throw new Error('Tests must use the noted_test database.');
     }
 
-    if (fastify.config.POSTGRES_USER !== `noted-${env}`) {
+    if (fastify.config.POSTGRES_USER !== `noted_${env}`) {
       throw new Error('Tests must use the dedicated test database user.');
     }
   }

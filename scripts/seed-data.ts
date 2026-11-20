@@ -1,31 +1,19 @@
-const seededPassword = 'Password123$';
-
-export const tableNames = [
-  'notes_tags',
-  'notes',
-  'profiles',
-  'preferences',
-  'roles',
-  'sessions',
-  'tags',
-  'users_roles',
-  'users'
-];
+export const fakePassword = 'Password123$';
 
 export const fakeUsers = {
   basic: {
     username: 'basic',
     email: 'basic@example.com',
-    password: seededPassword
+    password: fakePassword
   },
   moderator: {
     username: 'moderator',
     email: 'moderator@example.com',
-    password: seededPassword
+    password: fakePassword
   },
   admin: {
     username: 'admin',
     email: 'admin@example.com',
-    password: seededPassword
+    password: fakePassword
   }
 } as const;

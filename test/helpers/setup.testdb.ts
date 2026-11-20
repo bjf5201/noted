@@ -1,143 +1,103 @@
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { sql } from 'drizzle-orm';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client, Pool } from 'pg';
 import path from 'node:path';
 import { relations } from 'noted/database/relations.js';
-import { fakeUsers, tableNames } from '../../scripts/seed-data.js';
+import { fakePassword, fakeUsers } from '../../scripts/seed-data.js';
 import { scryptHash } from 'noted/plugins/password.plugin.js';
 import { roles, users, usersRoles } from 'noted/database/schema.js';
 
 async function main() {
-  const config = getDatbaseConfig();
+  const config = getDatabaseConfig();
 
-  await ensureDatabaseExists(config);
-  await runMigrations(config);
-  await seedTestDatabase(config);
+  await recreateTestDatabase(config);
+  await migrateAndSeed(config);
 }
 
 main().catch((error: unknown) => {
+  if (error instanceof Error) {
+    console.error(error.message);
+  }
   console.error('Failed to prepare test database:', error);
   process.exitCode = 1;
 });
 
-function getDatbaseConfig() {
-  const { POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD } =
-    process.env;
-  const database = process.env.POSTGRES_DATABASE;
-
-  if (!POSTGRES_HOST || !POSTGRES_USER || !POSTGRES_PASSWORD || !database) {
-    throw new Error(
-      'Missing required PostgreSQL environment variables for configuration.'
-    );
-  }
-
-  if (!/_test$/i.test(database)) {
-    throw new Error(
-      `Refusing to prepare database "${database}": its name must end in "_test".`
-    );
-  }
-
-  const port = Number(POSTGRES_PORT);
-
-  if (!Number.isInteger(port) || port <= 0) {
-    throw new Error('POSTGRES_PORT must be a positive integer.');
-  }
-
-  return {
-    host: POSTGRES_HOST,
-    port,
-    user: POSTGRES_USER,
-    password: POSTGRES_PASSWORD,
-    database
-  };
-}
-
-async function ensureDatabaseExists(
-  config: ReturnType<typeof getDatbaseConfig>
+async function recreateTestDatabase(
+  config: ReturnType<typeof getDatabaseConfig>
 ) {
-  const client = new Client({
-    ...config,
+  const admin = new Client({
+    host: config.host,
+    port: config.port,
+    user: config.adminUser,
+    password: config.adminPassword,
     database: 'postgres'
   });
 
-  try {
-    await client.connect();
+  await admin.connect();
 
-    const result = await client.query(
-      'SELECT 1 FROM pg_database WHERE datname = $1',
-      [config.database]
+  try {
+    const roleResult = await admin.query(
+      'SELECT 1 FROM pg_roles WHERE rolname = $1',
+      [config.user]
     );
 
-    if (result.rowCount === 0) {
-      await createDatabase(client, config.database);
-    } else {
-      console.log(`Test database "${config.database}" already exists.`);
-    }
+    const roleDdl = roleResult.rowCount
+      ? 'ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L'
+      : 'CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L';
+
+    const roleStatement = await admin.query<{ ddl: string }>(
+      'SELECT format($1, $2, $3) AS ddl',
+      [roleDdl, config.user, config.password]
+    );
+
+    await admin.query(roleStatement.rows[0].ddl);
+
+    const dropStatement = await admin.query<{ ddl: string }>(
+      'SELECT format($1, $2) AS ddl',
+      ['DROP DATABASE IF EXISTS %I WITH (FORCE)', config.database]
+    );
+
+    await admin.query(dropStatement.rows[0].ddl);
+
+    const createStatement = await admin.query<{ ddl: string }>(
+      'SELECT format($1, $2, $3) AS ddl',
+      ['CREATE DATABASE %I OWNER %I', config.database, config.user]
+    );
+
+    await admin.query(createStatement.rows[0].ddl);
   } catch (error) {
     if (error instanceof Error) {
       console.error(error.message);
-    } else {
-      console.error(
-        `An unexpected error occurred during the creation of the "${config.database}" database: ${error}`
-      );
     }
-    process.exitCode = 1;
+
+    console.error(
+      `An unexpected error occurred while trying to recreate database "${config.database}": ${error}`
+    );
   } finally {
-    await client.end();
+    await admin.end();
   }
 }
 
-async function runMigrations(config: ReturnType<typeof getDatbaseConfig>) {
-  const client = new Pool(config);
+async function migrateAndSeed(config: ReturnType<typeof getDatabaseConfig>) {
+  const pool = new Pool({
+    host: config.host,
+    port: config.port,
+    user: config.user,
+    password: config.password,
+    database: config.database
+  });
 
   try {
-    const db = drizzle({ client, relations });
+    const db = drizzle({ client: pool, relations });
     const migrationsFolder = path.join(
       import.meta.dirname,
       '../../src/database/migrations'
     );
 
     await migrate(db, { migrationsFolder });
-    console.log(`Migrations are up to date for "${config.database}".`);
-  } catch (error) {
-    if (error instanceof Error) {
-      console.error(error.message);
-    } else {
-      console.error(
-        `An unexpected error occurred during migrations for the "${config.database}" database: ${error}`
-      );
-    }
-  } finally {
-    await client.end();
-  }
-}
+    console.log(`Migrations applied to "${config.database}".`);
 
-async function createDatabase(client: Client, database: string): Promise<void> {
-  if (Number(process.env.CAN_CREATE_DATABASE) !== 1) {
-    throw new Error(
-      "You can't create this database. Set `CAN_CREATE_DATABASE=1` environment variable to allow this operation."
-    );
-  }
-  const escabedDatabaseName = database.replaceAll('"', '""');
-  await client.query(`CREATE DATABASE "${escabedDatabaseName}"`);
-  console.log(`Created test database "${database}".`);
-}
-
-async function seedTestDatabase(config: ReturnType<typeof getDatbaseConfig>) {
-  if (Number(process.env.CAN_SEED_DATABASE) !== 1) {
-    throw new Error(
-      "Can't seed the test database. Set `CAN_SEED_DATABASE=1` to allow this operation."
-    );
-  }
-
-  const client = new Pool(config);
-
-  try {
-    const db = drizzle({ client, relations });
-    const passwordHash = await scryptHash('Password123$');
-
-    truncateTables(db);
+    const passwordHash = await scryptHash(fakePassword);
 
     await db.transaction(async (tx) => {
       const roleIds: number[] = [];
@@ -168,42 +128,60 @@ async function seedTestDatabase(config: ReturnType<typeof getDatbaseConfig>) {
       }
     });
 
-    console.log(`Seeded test database "${config.database}".`);
-  } catch (error) {
-    if (error instanceof Error) {
-      console.error(error.message);
-    } else {
-      console.error(
-        `An unexpected error occurred while seeding test database: ${error}`
-      );
-    }
+    console.log(`Seeded "${config.database}".`);
   } finally {
-    await client.end();
+    await pool.end();
   }
 }
 
-async function truncateTables(db: ReturnType<typeof drizzle>) {
-  try {
-    // disable foreign key checks
-    await db.execute(sql.raw(`SET session_replication_role = 'replica'`));
-
-    // truncate all tables
-    for (const table of tableNames) {
-      await db.execute(
-        sql.raw(
-          `TRUNCATE TABLE ${sql.identifier(table)} RESTART IDENTITY CASCADE`
-        )
-      );
-    }
-
-    // Re-enable foreign key checks
-    await db.execute(sql.raw(`SET session_replaction_role = 'origin'`));
-    console.log('All tables have been truncated successfully.');
-  } catch (error) {
-    if (error instanceof Error) {
-      console.error(error.message);
-    } else {
-      console.error('Error truncating tables:', error);
-    }
+function getDatabaseConfig() {
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error(
+      'Test database setup requires the environment variable `NODE_ENV=test`.'
+    );
   }
+
+  if (process.env.CAN_RESET_TEST_DATABASE !== '1') {
+    throw new Error(
+      'Set `CAN_RESET_TEST_DATABASE=1` to allow resetting the test database.'
+    );
+  }
+
+  const host = requiredEnv('POSTGRES_HOST');
+  const port = Number(requiredEnv('POSTGRES_PORT'));
+  const user = requiredEnv('POSTGRES_USER');
+  const password = requiredEnv('POSTGRES_PASSWORD');
+  const database = requiredEnv('POSTGRES_DATABASE');
+  const adminUser = requiredEnv('POSTGRES_ADMIN_USER');
+  const adminPassword = requiredEnv('POSTGRES_ADMIN_PASSWORD');
+
+  if (!Number.isInteger(port) || port <= 0) {
+    throw new Error('POSTGRES_PORT environment variable must be an integer.');
+  }
+
+  if (!/_test$/i.test(database) || user !== database) {
+    throw new Error(
+      'The test database and role must have the same name and that name must have a suffix of "_test".'
+    );
+  }
+
+  if (user === adminUser) {
+    throw new Error('Use a separate, non-admin role for test connections.');
+  }
+
+  return {
+    host,
+    port,
+    user,
+    password,
+    database,
+    adminUser,
+    adminPassword
+  };
+}
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
 }
