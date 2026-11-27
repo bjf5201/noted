@@ -14,13 +14,57 @@ async function main() {
   await migrateAndSeed(config);
 }
 
-main().catch((error: unknown) => {
-  if (error instanceof Error) {
-    console.error(error.message);
+function getDatabaseConfig() {
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error(
+      'Test database setup requires the environment variable `NODE_ENV=test`.'
+    );
   }
-  console.error('Failed to prepare test database:', error);
-  process.exitCode = 1;
-});
+
+  if (process.env.CAN_RESET_TEST_DATABASE !== '1') {
+    throw new Error(
+      'Set `CAN_RESET_TEST_DATABASE=1` to allow resetting the test database.'
+    );
+  }
+
+  const host = requiredEnv('POSTGRES_HOST');
+  const port = Number(requiredEnv('POSTGRES_PORT'));
+  const user = requiredEnv('POSTGRES_USER');
+  const password = requiredEnv('POSTGRES_PASSWORD');
+  const database = requiredEnv('POSTGRES_DATABASE');
+  const adminUser = requiredEnv('POSTGRES_ADMIN_USER');
+  const adminPassword = requiredEnv('POSTGRES_ADMIN_PASSWORD');
+
+  if (!Number.isInteger(port) || port <= 0) {
+    throw new Error('POSTGRES_PORT environment variable must be an integer.');
+  }
+
+  if (!/^noted_test$/i.test(database) || user !== database) {
+    throw new Error(
+      'The test database and role must have the same name and that name must have a name of "noted_test".'
+    );
+  }
+
+  if (user === adminUser) {
+    throw new Error('Use a separate, non-admin role for test connections.');
+  }
+
+  return {
+    host,
+    port,
+    user,
+    password,
+    database,
+    adminUser,
+    adminPassword
+  };
+}
+
+function requiredEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
 
 async function recreateTestDatabase(
   config: ReturnType<typeof getDatabaseConfig>
@@ -134,54 +178,10 @@ async function migrateAndSeed(config: ReturnType<typeof getDatabaseConfig>) {
   }
 }
 
-function getDatabaseConfig() {
-  if (process.env.NODE_ENV !== 'test') {
-    throw new Error(
-      'Test database setup requires the environment variable `NODE_ENV=test`.'
-    );
+main().catch((error: unknown) => {
+  if (error instanceof Error) {
+    console.error(error.message);
   }
-
-  if (process.env.CAN_RESET_TEST_DATABASE !== '1') {
-    throw new Error(
-      'Set `CAN_RESET_TEST_DATABASE=1` to allow resetting the test database.'
-    );
-  }
-
-  const host = requiredEnv('POSTGRES_HOST');
-  const port = Number(requiredEnv('POSTGRES_PORT'));
-  const user = requiredEnv('POSTGRES_USER');
-  const password = requiredEnv('POSTGRES_PASSWORD');
-  const database = requiredEnv('POSTGRES_DATABASE');
-  const adminUser = requiredEnv('POSTGRES_ADMIN_USER');
-  const adminPassword = requiredEnv('POSTGRES_ADMIN_PASSWORD');
-
-  if (!Number.isInteger(port) || port <= 0) {
-    throw new Error('POSTGRES_PORT environment variable must be an integer.');
-  }
-
-  if (!/_test$/i.test(database) || user !== database) {
-    throw new Error(
-      'The test database and role must have the same name and that name must have a suffix of "_test".'
-    );
-  }
-
-  if (user === adminUser) {
-    throw new Error('Use a separate, non-admin role for test connections.');
-  }
-
-  return {
-    host,
-    port,
-    user,
-    password,
-    database,
-    adminUser,
-    adminPassword
-  };
-}
-
-function requiredEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`Missing required environment variable: ${name}`);
-  return value;
-}
+  console.error('Failed to prepare test database:', error);
+  process.exitCode = 1;
+});
