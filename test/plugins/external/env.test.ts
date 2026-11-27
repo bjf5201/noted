@@ -62,6 +62,4 @@ describe('Env Plugin', () => {
 
     assert.equal(config.POSTGRES_DATABASE, 'process-database');
   });
-
-  it.skip('UPLOAD_DIRNAME should not contain ".."'); // add this test when file-manager is implemented
 });
