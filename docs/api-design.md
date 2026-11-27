@@ -59,6 +59,14 @@ The initial API supports authentication, account management, user and profile in
 | `/`      | GET    | General welcome message with instructions on how to get further documentation | N/A                   | `500 Internal Server Error` | `200 OK` + `{ data: { info: { welcomeMessage }}, meta: { requestId }}` |
 | `/docs`  | GET    | API documentation (via Redocly)                                               | N/A                   | `500 Internal Server Error` | `200 OK` + Docs HTML                                                   |
 
+### F. Health
+
+| Endpoint        | Method | Purpose                  | Request Body / Params | Error Responses                                                          | Success Response                |
+| --------------- | ------ | ------------------------ | --------------------- | ------------------------------------------------------------------------ | ------------------------------- |
+| `/health`       | GET    | Check API status         | N/A                   | `500 Internal Server Error`                                              | `200 Ok` + `API is running`     |
+| `/health/live`  | GET    | Check health of process  | N/A                   | `500 Internal Server Error`                                              | `200 Ok` + `Process is running` |
+| `/health/ready` | GET    | Check database readiness | N/A                   | `503 Service Unavailable` + `Database or migrated schema is unavailable` | `200 Ok` + `Database is ready`  |
+
 ## API Contract and Conventions
 
 ### OpenAPI 3.2 YAML document
@@ -92,6 +100,7 @@ See the [OpenAPI document](./openapi.yaml)
 - `404 Not Found`: Resource not found or deliberately hidden because requester lacks access
 - `409 Conflict`: Conflicting state, such as alread-registered email address
 - `500 Internal Server Error`: Unexpected server failure
+- `503 Service Unavailable`: Database service failure
 
 ## Response Envelopes
 

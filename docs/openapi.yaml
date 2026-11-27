@@ -16,6 +16,7 @@ tags:
   - name: Profiles
   - name: Notes
   - name: Documentation
+  - name: Health
 
 security:
   - BearerAuth: []
@@ -37,6 +38,66 @@ paths:
                 $ref: "#/components/schemas/Envelopes/InfoEnvelope"
         "500":
           $ref: "#/components/responses/InternalServerError"
+  /health:
+    get:
+      tags: [Health]
+      summary: Check API status
+      operationId: getApiHealth
+      security: []
+      responses:
+        "200":
+          description: API is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelopes/HealthEnvelope"
+              example:
+                data:
+                  message: API is running
+                meta:
+                  requestId: req_123
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Check process health
+      operationId: getProcessHealth
+      security: []
+      responses:
+        "200":
+          description: Process is running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelopes/HealthEnvelope"
+              example:
+                data:
+                  message: Process is running
+                meta:
+                  requestId: req_123
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Check database readiness
+      operationId: getDatabaseReadiness
+      security: []
+      responses:
+        "200":
+          description: Database is ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelopes/HealthEnvelope"
+              example:
+                data:
+                  message: Database is ready
+                meta:
+                  requestId: req_123
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /docs:
     get:
       tags: [Documentation]
@@ -589,6 +650,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Envelopes/ErrorEnvelope"
+    ServiceUnavailable:
+      description: Database or migrated schema is unavailable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Envelopes/ErrorEnvelope"
     InternalServerError:
       description: Unexpected server failure
       content:
@@ -912,6 +979,25 @@ components:
           filteredBy:
             type: object
             additionalProperties: true
+        additionalProperties: false
+      HealthData:
+        type: object
+        required:
+          - message
+        properties:
+          message:
+            type: string
+        additionalProperties: false
+      HealthEnvelope:
+        type: object
+        required:
+          - data
+          - meta
+        properties:
+          data:
+            $ref: "#/components/schemas/Envelopes/HealthData"
+          meta:
+            $ref: "#/components/schemas/Envelopes/Meta"
         additionalProperties: false
       Info:
         type: object
