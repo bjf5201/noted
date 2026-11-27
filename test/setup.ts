@@ -21,7 +21,7 @@ let isDataBaseCleaned = false;
 async function cleanDatabaseOnce(app: FastifyInstance) {
   if (isDataBaseCleaned) return;
   await app.db.execute(sql`
-    TRUNCATE TABLE notes, users, usersRoles
+    TRUNCATE TABLE notes, users, users_roles
     RESTART IDENTITY CASCADE`);
   isDataBaseCleaned = true;
 }
