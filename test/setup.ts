@@ -32,15 +32,18 @@ export async function buildTest(
 ) {
   const app = Fastify();
 
-  app.register(fp(webApp), config());
-  if (extend) extend(app);
+  if (t) t.after(() => app.close());
 
-  await app.ready();
-  await cleanDatabaseOnce(app);
+  try {
+    app.register(fp(webApp), config());
+    if (extend) extend(app);
 
-  if (t && t.after) {
-    t.after(() => app.close());
+    await app.ready();
+    await cleanDatabaseOnce(app);
+
+    return app;
+  } catch (error) {
+    if (!t) await app.close();
+    throw error;
   }
-
-  return app;
 }
