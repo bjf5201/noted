@@ -48,6 +48,20 @@ jobs:
 
   quality:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
@@ -77,6 +91,19 @@ jobs:
 
       - name: Run quick tests
         run: pnpm run test
+        env:
+          NODE_ENV: test
+          CAN_RESET_TEST_DATABASE: 1
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_PORT: 5432
+          POSTGRES_ADMIN_USER: postgres
+          POSTGRES_ADMIN_PASSWORD: postgres
+          POSTGRES_USER: noted_test
+          POSTGRES_PASSWORD: ${secret.pg-test-pw}
+          POSTGRES_DATABASE: noted_test
+          COOKIE_SECRET: ci-only-test-cookie-secret
+          COOKIE_NAME: session_id_test
+          COOKIE_SECURED: "false"
 
       - name: Build
         run: pnpm run build
