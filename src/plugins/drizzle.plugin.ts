@@ -1,23 +1,31 @@
 import fp from 'fastify-plugin';
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { relations } from 'noted/database/relations.js';
+import { type DrizzleSchema, drizzleSchema } from 'noted/database/schema.js';
 
 declare module 'fastify' {
   export interface FastifyInstance {
-    db: ReturnType<typeof drizzle>;
+    db: NodePgDatabase<DrizzleSchema>;
   }
 }
 
 function validateDatabaseEnv(fastify: FastifyInstance, env: string) {
   if (fastify.config.NODE_ENV === env) {
-    if (fastify.config.POSTGRES_DATABASE !== `noted_${env}`) {
-      throw new Error('Tests must use the noted_test database.');
-    }
+    if (env === 'test') {
+      if (fastify.config.POSTGRES_DATABASE !== 'noted_test') {
+        throw new Error('Tests must use the noted_test database.');
+      }
 
-    if (fastify.config.POSTGRES_USER !== `noted_${env}`) {
-      throw new Error('Tests must use the dedicated test database user.');
+      if (fastify.config.POSTGRES_USER !== 'noted_test') {
+        throw new Error('Tests must use the dedicated test database user.');
+      }
+    }
+    if (fastify.config.POSTGRES_DATABASE !== `noted-${env}`) {
+      throw new Error(
+        `Ensure the database uses the appropriate database name of noted_${env}`
+      );
     }
   }
 }
@@ -33,10 +41,7 @@ const drizzlePlugin: FastifyPluginAsync = async (fastify) => {
 
   validateDatabaseEnv(fastify, fastify.config.NODE_ENV);
 
-  const db = drizzle({
-    client,
-    relations
-  });
+  const db = drizzle({ client, schema: drizzleSchema });
   fastify.decorate('db', db);
 
   fastify.addHook('onClose', async () => {

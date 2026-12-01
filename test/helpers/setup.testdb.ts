@@ -2,10 +2,10 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Client, Pool } from 'pg';
 import path from 'node:path';
-import { relations } from 'noted/database/relations.js';
+import { drizzleSchema } from 'noted/database/schema.js';
 import { fakePassword, fakeUsers } from '../../scripts/seed-data.js';
 import { scryptHash } from 'noted/plugins/password.plugin.js';
-import { roles, users, usersRoles } from 'noted/database/schema.js';
+import { roles, users, usersRoles } from 'noted/database/entities.js';
 
 async function main() {
   const config = getDatabaseConfig();
@@ -123,7 +123,7 @@ async function recreateTestDatabase(
 }
 
 async function migrateAndSeed(config: ReturnType<typeof getDatabaseConfig>) {
-  const pool = new Pool({
+  const client = new Pool({
     host: config.host,
     port: config.port,
     user: config.user,
@@ -132,7 +132,7 @@ async function migrateAndSeed(config: ReturnType<typeof getDatabaseConfig>) {
   });
 
   try {
-    const db = drizzle({ client: pool, relations });
+    const db = drizzle({ client, schema: drizzleSchema });
     const migrationsFolder = path.join(
       import.meta.dirname,
       '../../src/database/migrations'
@@ -174,7 +174,7 @@ async function migrateAndSeed(config: ReturnType<typeof getDatabaseConfig>) {
 
     console.log(`Seeded "${config.database}".`);
   } finally {
-    await pool.end();
+    await client.end();
   }
 }
 

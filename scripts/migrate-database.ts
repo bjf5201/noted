@@ -1,8 +1,8 @@
+import path from 'node:path';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { relations } from '../src/database/relations.js';
-import path from 'node:path';
+import { drizzleSchema } from 'noted/database/schema.js';
 
 async function doMigration(): Promise<void> {
   const client = new Pool({
@@ -16,7 +16,7 @@ async function doMigration(): Promise<void> {
   try {
     const db = drizzle({
       client,
-      relations
+      schema: drizzleSchema
     });
     const migrationsFolder = path.join(
       import.meta.dirname,

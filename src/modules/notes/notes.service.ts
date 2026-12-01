@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import fp from 'fastify-plugin';
 import { eq } from 'drizzle-orm';
-import { notes } from 'noted/database/schema.js';
+import { notes } from 'noted/database/entities.js';
 
 declare module 'fastify' {
   interface FastifyInstance {

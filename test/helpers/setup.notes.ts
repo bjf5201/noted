@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { notes } from 'noted/database/schema.js';
+import { notes } from 'noted/database/entities.js';
 
 export async function createNote(
   app: FastifyInstance,

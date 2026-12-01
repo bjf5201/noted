@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { users } from 'noted/database/schema.js';
+import { users } from 'noted/database/entities.js';
 import { USERS_ENDPOINT } from './routes.js';
 import './setup.routes.js';
 

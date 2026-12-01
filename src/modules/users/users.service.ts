@@ -1,7 +1,7 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import fp from 'fastify-plugin';
 import { eq } from 'drizzle-orm';
-import { roles, users, usersRoles } from 'noted/database/schema.js';
+import { roles, users, usersRoles } from 'noted/database/entities.js';
 import { UserEntity } from './users.schema.js';
 
 type Database = FastifyInstance['db'];
