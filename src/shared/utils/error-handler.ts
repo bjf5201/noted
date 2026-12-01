@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
-import { ApiError, ApiResponse } from './api-response.js';
+import { apiResponse, isApiError } from './api-response.js';
 
 /**
  * Global error handler aligned with Fastify's lifecycle.
@@ -13,8 +13,8 @@ export function errorHandler(
   request: FastifyRequest,
   reply: FastifyReply
 ): void {
-  if (error instanceof ApiError) {
-    const response = ApiResponse.failure(
+  if (isApiError(error)) {
+    const response = apiResponse.failure(
       error.statusCode,
       error.code,
       error.message,
@@ -43,9 +43,9 @@ export function errorHandler(
         ? error.message
         : 'An unexpected error occured.';
 
-  const response = ApiResponse.failure(
+  const response = apiResponse.failure(
     statusCode,
-    ApiResponse.getErrorCode(statusCode),
+    apiResponse.getErrorCode(statusCode),
     message,
     request.id
   );

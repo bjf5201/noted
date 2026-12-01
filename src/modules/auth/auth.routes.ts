@@ -1,6 +1,6 @@
 import { FastifyPluginAsyncTypebox } from '@fastify/type-provider-typebox';
 import { LoginSchema } from './auth.schema.js';
-import { ApiResponse } from '../../shared/utils/api-response.js';
+import { apiResponse } from '../../shared/utils/api-response.js';
 
 const plugin: FastifyPluginAsyncTypebox = async (fastify) => {
   const { usersRepository, passwordManager } = fastify;
@@ -16,7 +16,7 @@ const plugin: FastifyPluginAsyncTypebox = async (fastify) => {
         const user = await usersRepository.findByUsername(username, trx);
 
         if (!user) {
-          return ApiResponse.unauthorized(
+          return apiResponse.unauthorized(
             request.id,
             'Invalid email or password.'
           );
@@ -28,7 +28,7 @@ const plugin: FastifyPluginAsyncTypebox = async (fastify) => {
         );
 
         if (!isPasswordValid) {
-          return ApiResponse.unauthorized(
+          return apiResponse.unauthorized(
             request.id,
             'Invalid email or password.'
           );
@@ -52,7 +52,7 @@ const plugin: FastifyPluginAsyncTypebox = async (fastify) => {
 
         await request.session.save();
 
-        return ApiResponse.ok(
+        return apiResponse.ok(
           {
             user: {
               id: user.id,
